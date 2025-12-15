@@ -1,0 +1,229 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Weekly To-Do</title>
+
+  <!-- PWA manifest -->
+  <link rel="manifest" href="manifest.json">
+  <meta name="theme-color" content="#000000">
+
+  <style>
+    * { box-sizing: border-box; font-family: 'Inter', Arial, sans-serif; }
+    body { margin:0; display:flex; justify-content:center; transition:background .25s,color .25s; }
+    body.dark{background:#000;color:#fff;}
+    body.light{background:#fff;color:#000;}
+    .container{width:100%; max-width:420px; padding:16px; position:relative;}
+    .theme-toggle{position:absolute; top:14px; right:14px; width:42px; height:22px; border-radius:20px; background:#ccc; padding:3px; cursor:pointer; transition:background .25s;}
+    .theme-toggle .circle{width:16px; height:16px; border-radius:50%; background:#000; transition:transform .25s, background .25s;}
+    body.dark .theme-toggle{background:#333;}
+    body.dark .theme-toggle .circle{transform:translateX(20px); background:#fff;}
+    h1{text-align:center; margin:6px 0; font-size:1.6rem;}
+    .streak{text-align:center; margin-bottom:10px; font-weight:600; font-size:.95rem; opacity:.9;}
+    .progress-wrap{margin:10px 0 16px;}
+    .progress-label{display:flex; justify-content:space-between; font-size:.75rem; opacity:.8; margin-bottom:6px;}
+    .progress-track{height:8px; border-radius:999px; overflow:hidden; background:#e6e6e6;}
+    .progress-fill{height:100%; width:0%; background:#000; transition:width .3s;}
+    body.dark .progress-track{background:#1a1a1a;}
+    body.dark .progress-fill{background:#fff;}
+    .days{display:grid; grid-template-columns:repeat(4,1fr); gap:10px; margin-bottom:16px;}
+    .day{padding:10px 0; text-align:center; border-radius:12px; cursor:pointer; font-weight:600; font-size:.9rem;}
+    .day.active{outline:2px solid currentColor;}
+    body.dark .day{background:#111;}
+    body.light .day{background:#f2f2f2;}
+    .weekday{color:inherit;}
+    .weekend{color:#ff3b3b;}
+    .task-input{display:grid; grid-template-columns:1fr 90px 70px; gap:8px; margin-bottom:16px;}
+    input,button{padding:12px; border-radius:12px; border:none; outline:none; font-size:.85rem;}
+    body.dark input{background:#111; color:#fff;}
+    body.light input{background:#eaeaea; color:#000;}
+    button{background:#000; color:#fff; font-weight:700; cursor:pointer;}
+    .daily-card{border-radius:18px; padding:16px; min-height:220px; box-shadow:0 10px 30px rgba(0,0,0,.15);}
+    body.dark .daily-card{background:#111;}
+    body.light .daily-card{background:#fff; border:1px solid #ddd;}
+    .daily-card h2{margin:0 0 12px; text-align:center; font-size:1.2rem;}
+    .task{display:grid; grid-template-columns:1fr auto auto; gap:8px; align-items:center; padding:10px 6px; border-bottom:1px solid #ddd; font-size:.85rem;}
+    .task:last-child{border-bottom:none;}
+    body.dark .task{border-color:#222;}
+    .timer{font-size:.8rem; opacity:.85;}
+    .done{border-radius:10px; padding:6px 8px; cursor:pointer; font-size:.75rem; text-align:center; background:#e0e0e0; color:#000;}
+    body.dark .done{background:#1a1a1a; color:#fff;}
+  </style>
+</head>
+<body class="dark">
+  <div class="container">
+    <div class="theme-toggle" onclick="toggleTheme()"><div class="circle"></div></div>
+    <h1>To‑do list for your week</h1>
+    <div class="streak">Current streak 🔥 <span id="streak">0</span></div>
+    <div class="progress-wrap">
+      <div class="progress-label">
+        <span id="progressText">0% completed</span>
+        <span id="progressCount">0/0</span>
+      </div>
+      <div class="progress-track"><div class="progress-fill" id="progressFill"></div></div>
+    </div>
+    <div class="days" id="days"></div>
+    <div class="task-input">
+      <input id="taskName" placeholder="Task name" />
+      <input id="taskMinutes" type="number" placeholder="Min" />
+      <button onclick="addTask()">Add</button>
+    </div>
+    <div class="daily-card">
+      <h2 id="dayTitle">Daily to‑do list</h2>
+      <div id="tasks"></div>
+    </div>
+    <div class="daily-card" style="margin-top:16px">
+      <h2>Weekly Summary</h2>
+      <div id="weeklySummary"></div>
+    </div>
+  </div>
+
+<script>
+const days=['Sunday','Monday','Tuesday','Wednesday','Thursday','Friday','Saturday'];
+let selectedDay='Monday';
+let data=JSON.parse(localStorage.getItem('todoData'))||{
+  Sunday:{tasks:[],totalAdded:0,completed:0},
+  Monday:{tasks:[],totalAdded:0,completed:0},
+  Tuesday:{tasks:[],totalAdded:0,completed:0},
+  Wednesday:{tasks:[],totalAdded:0,completed:0},
+  Thursday:{tasks:[],totalAdded:0,completed:0},
+  Friday:{tasks:[],totalAdded:0,completed:0},
+  Saturday:{tasks:[],totalAdded:0,completed:0}
+};
+let streak=0;
+const daysContainer=document.getElementById('days');
+const tasksEl=document.getElementById('tasks');
+const progressFill=document.getElementById('progressFill');
+const progressText=document.getElementById('progressText');
+const progressCount=document.getElementById('progressCount');
+
+// Populate weekdays
+days.forEach(day=>{
+  const d=document.createElement('div');
+  const isWeekend=(day==='Friday'||day==='Saturday');
+  d.className='day '+(isWeekend?'weekend':'weekday');
+  d.innerText=day;
+  d.onclick=()=>selectDay(day,d);
+  if(day===selectedDay)d.classList.add('active');
+  daysContainer.appendChild(d);
+});
+
+function toggleTheme(){
+  document.body.classList.toggle('dark');
+  document.body.classList.toggle('light');
+}
+
+function selectDay(day,element){
+  selectedDay=day;
+  document.querySelectorAll('.day').forEach(d=>d.classList.remove('active'));
+  element.classList.add('active');
+  document.getElementById('dayTitle').innerText=day+' – Daily to‑do list';
+  renderTasks(); updateProgress(); updateWeekly(); saveData();
+}
+
+function saveData(){localStorage.setItem('todoData',JSON.stringify(data));}
+
+// Add task with target end timestamp
+function addTask(){
+  const name=document.getElementById('taskName').value;
+  const minutes=parseInt(document.getElementById('taskMinutes').value);
+  if(!name||!minutes)return;
+
+  const endTime = Date.now() + minutes*60*1000;
+  data[selectedDay].tasks.push({name,endTime});
+  data[selectedDay].totalAdded++;
+  document.getElementById('taskName').value='';
+  document.getElementById('taskMinutes').value='';
+
+  renderTasks(); updateProgress(); updateWeekly(); saveData();
+}
+
+// Render tasks with live timers
+function renderTasks(){
+  tasksEl.innerHTML='';
+  data[selectedDay].tasks.forEach((task,index)=>{
+    const el=document.createElement('div'); 
+    el.className='task';
+
+    const nameEl=document.createElement('span'); 
+    nameEl.innerText=task.name;
+
+    const timer=document.createElement('span'); 
+    timer.className='timer';
+
+    const doneBtn=document.createElement('div'); 
+    doneBtn.className='done'; 
+    doneBtn.innerText='Done'; 
+    doneBtn.onclick=()=>completeTask(index);
+
+    el.appendChild(nameEl); 
+    el.appendChild(timer); 
+    el.appendChild(doneBtn);
+    tasksEl.appendChild(el);
+
+    // Timer using target timestamp
+    const interval = setInterval(()=>{
+      const remaining=Math.max(0, task.endTime - Date.now());
+      const m=Math.floor(remaining/60000);
+      const s=Math.floor((remaining%60000)/1000);
+      timer.innerText=`${m}:${s.toString().padStart(2,'0')}`;
+
+      if(remaining <= 0){
+        clearInterval(interval);
+        completeTask(index);
+      }
+    },1000);
+  });
+}
+
+// Complete task
+function completeTask(index){
+  data[selectedDay].completed++;
+  streak++;
+  document.getElementById('streak').innerText=streak;
+
+  data[selectedDay].tasks.splice(index,1);
+  renderTasks(); updateProgress(); updateWeekly(); saveData();
+}
+
+// Update daily progress bar
+function updateProgress(){
+  const {totalAdded,completed}=data[selectedDay];
+  const pct=totalAdded?Math.round((completed/totalAdded)*100):0;
+  progressFill.style.width=pct+'%';
+  progressText.innerText=pct+'% completed';
+  progressCount.innerText=completed+'/'+totalAdded;
+}
+
+// Update weekly summary + streak rules
+function updateWeekly(){
+  let total=0, done=0;
+  let bestCount=-1, bestDay='';
+  days.forEach(d=>{
+    total+=data[d].totalAdded;
+    done+=data[d].completed;
+    if(data[d].completed>bestCount){ bestCount=data[d].completed; bestDay=d; }
+  });
+  const pct=total?Math.round((done/total)*100):0;
+  document.getElementById('weeklySummary').innerHTML=`
+    <div style="font-size:.9rem; line-height:1.6">
+      <div><b>Total tasks:</b> ${total}</div>
+      <div><b>Completed:</b> ${done}</div>
+      <div><b>Completion:</b> ${pct}%</div>
+      <div><b>Best day:</b> ${bestDay}</div>
+    </div>`;
+
+  // NO-ZERO-DAYS RULE
+  days.forEach(d=>{
+    if(data[d].tasks.length===0 && data[d].totalAdded>0 && data[d].completed===0){
+      streak=0; document.getElementById('streak').innerText=streak;
+    }
+  });
+}
+
+// Initial render
+renderTasks(); updateProgress(); updateWeekly(); saveData();
+</script>
+</body>
+</html>
