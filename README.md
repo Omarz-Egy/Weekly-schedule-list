@@ -2,7 +2,7 @@
 
 A modern and interactive To-Do List web app designed to help you stay productive and track your progress.
 
-🗒️ **Live Demo:** https://your-site.netlify.app
+🗒️ **Live link**: https://omarz-egy.github.io/Weekly-schedule-list/
 
 ## Features
 - Add **unlimited tasks**  
